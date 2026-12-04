@@ -47,6 +47,7 @@ const check = (id: string, isFailed: boolean, isPending = false) => ({
   summary: "",
   annotations: [],
   annotationCount: 0,
+  at: "",
 })
 const approved = (author: string) => ({ state: "APPROVED", author })
 const line = (pull: Pull, language: "en" | "ja" = "ja") =>

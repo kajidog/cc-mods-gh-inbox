@@ -196,7 +196,8 @@ export function newEvents(pull: Pull, seen: ReadonlySet<string> | undefined, opt
       kind: "ci",
       pull: name,
       author: null,
-      at: stamp,
+      // When it failed; an answer that did not say (one kept from before it was asked) goes with the rest of the check.
+      at: check.at || stamp,
       ...told(t.ciFailed(check.name, check.failedStep ?? "").trimEnd(), check.failedStep ?? ""),
       url: check.url,
       items: check.failedStep === null ? [] : [{ body: check.failedStep, url: check.url }],
@@ -230,6 +231,20 @@ export function newEvents(pull: Pull, seen: ReadonlySet<string> | undefined, opt
   // ISO times sort as text, and the sort is stable; an event with no time goes last.
   const order = (event: GhEvent) => event.at || "￿"
   return events.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))
+}
+
+/** How long after its event happened a notice says so: one sooner says nothing of it. */
+export const LATE_MS = 60_000
+
+/**
+ * How long before `now` the event happened on GitHub, in ms, where it is `LATE_MS` or more; undefined where it is
+ * sooner, its time is not known, or its time is not when it reached GitHub (a commit's is when it was made, and it may
+ * have been pushed long after).
+ */
+export function lateBy(event: Pick<GhEvent, "kind" | "at">, now: number): number | undefined {
+  if (event.kind === "commit") return undefined
+  const at = Date.parse(event.at)
+  return Number.isNaN(at) || now - at < LATE_MS ? undefined : now - at
 }
 
 /**

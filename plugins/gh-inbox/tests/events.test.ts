@@ -1,6 +1,6 @@
 import { describe, expect, test } from "claude-code/testing"
 
-import { MERGED_ID, mergeSeen, newEvents, plain, pullIds, SEEN_LIMIT, snippet } from "../hooks/events"
+import { LATE_MS, lateBy, MERGED_ID, mergeSeen, newEvents, plain, pullIds, SEEN_LIMIT, snippet } from "../hooks/events"
 import { type Pull, parsePull, parsePullUrl, pullArgv } from "../hooks/github"
 
 const ref = { host: "github.com", owner: "o", repo: "r", number: 7 }
@@ -34,8 +34,8 @@ function pullWith(changes: Partial<Pull>): Pull {
   }
 }
 
-/** A check run of GitHub Actions, as the newest commit's checks list it. */
-const run = (id: string, name: string, failedStep: string | null) => ({
+/** A check run of GitHub Actions, as the newest commit's checks list it, `at` when it ended. */
+const run = (id: string, name: string, failedStep: string | null, at = "") => ({
   id,
   name,
   isFailed: failedStep !== null,
@@ -47,6 +47,7 @@ const run = (id: string, name: string, failedStep: string | null) => ({
   summary: "",
   annotations: [],
   annotationCount: 0,
+  at,
 })
 
 const options = { nicknames: { "long-reviewer-name": "レビ" }, notifySelf: false, language: "ja" } as const
@@ -128,6 +129,17 @@ describe("newEvents", () => {
     })
     expect(texts(pull)).toEqual(["CI / testのCIが失敗しました。Run npm test"])
     expect(texts(pull, pullIds(pull))).toEqual([])
+  })
+
+  test("a failed check is told as of when it failed; one whose answer did not say goes with the newest of the rest", async () => {
+    const comment = { id: "c1", author: "a", body: "hi", at: "2026-01-01T00:05:00Z", url: "" }
+    const timed = pullWith({ comments: [comment], checks: [run("run:1", "CI / test", "Run npm test", "2026-01-01T00:01:00Z")] })
+    expect(newEvents(timed, new Set(), options).map(event => [event.kind, event.at])).toEqual([
+      ["ci", "2026-01-01T00:01:00Z"],
+      ["comment", "2026-01-01T00:05:00Z"],
+    ])
+    const untimed = pullWith({ comments: [comment], checks: [run("run:1", "CI / test", "Run npm test")] })
+    expect(newEvents(untimed, new Set(), options).find(event => event.kind === "ci")?.at).toBe("2026-01-01T00:05:00Z")
   })
 
   test("a merge is notified once", async () => {
@@ -251,6 +263,27 @@ test("parsePull reads who reviewed and who is asked to, a team by org/team; an a
 test("parsePull reads who opened it", async () => {
   const answer = { data: { viewer: { login: "me" }, repository: { pullRequest: { title: "T", url: "u", state: "OPEN", author: { login: "alice" } } } } }
   expect(parsePull(ref, JSON.stringify(answer)).author).toBe("alice")
+})
+
+describe("lateBy", () => {
+  const at = "2026-01-01T00:00:00Z"
+  const now = Date.parse(at)
+
+  test("says how long ago an event happened once it is a minute or more", async () => {
+    expect(lateBy({ kind: "comment", at }, now + 5 * 60_000)).toBe(5 * 60_000)
+    expect(lateBy({ kind: "ci", at }, now + LATE_MS)).toBe(LATE_MS)
+    expect(lateBy({ kind: "push", at }, now + 2 * 3600_000)).toBe(2 * 3600_000)
+  })
+
+  test("says nothing sooner than a minute, of a time to come (a clock behind GitHub's), or of a time not known", async () => {
+    expect(lateBy({ kind: "comment", at }, now + LATE_MS - 1)).toBeUndefined()
+    expect(lateBy({ kind: "comment", at }, now - 5 * 60_000)).toBeUndefined()
+    expect(lateBy({ kind: "ci", at: "" }, now)).toBeUndefined()
+  })
+
+  test("says nothing of a pull request's commit, whose time is when it was made, not when it was pushed", async () => {
+    expect(lateBy({ kind: "commit", at }, now + 3600_000)).toBeUndefined()
+  })
 })
 
 describe("newEvents in English, the default", () => {

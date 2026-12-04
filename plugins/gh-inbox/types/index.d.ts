@@ -318,6 +318,8 @@ export type GhPlaced = {
   url: string
   /** What the notice was made with, as the log draws it by; absent for the line counting notices not shown one by one. */
   made?: { who?: string; head?: string; label?: string; kind?: string }
+  /** How many seconds after it happened the notice showed; absent where it was under a minute or not known. */
+  late?: number
 }
 
 /** One notice about to be shown, as `$.inbox.notify` takes it. */
