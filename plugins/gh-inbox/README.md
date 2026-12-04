@@ -22,6 +22,7 @@ It writes to GitHub only to merge, close or draft a pull request, or to approve 
 
 - On a pull request seen for the first time, what is already there is not notified.
 - Your own activity is not notified by default. A merge is notified even when it is yours.
+- A notice that shows a minute or more after its event happened says how long ago (`alice commented: Isn't this null check unneeded? (5m ago)`), so one that the check interval or GitHub held back says so. With `row` it follows what was done on the first line, and stays as it was when the notice showed. A pull request's commits do not say it: their time is when the commit was made, not when it was pushed.
 - Notices show only in the window used last among those alive. `/inbox log` lists them in every window.
 - `/inbox log` is shared by every window (session): it lists the notices of other windows, closed ones too.
 - What came while no window was open is listed by the next window that opens, at its first check, with one line saying how many (they are not shown one by one). That covers what GitHub still returns, within 30 days of the last look.
@@ -63,7 +64,7 @@ Apart from the branch's pull request, you can register repositories and be notif
 - Registered without kinds, a repository starts with `pr-open`, `pr-merge`, `comment`, `review` and `ci-failure`.
 - On a repository the window sees for the first time, what is already there is not notified.
 - An event that reaches both the branch's pull request and a registered repository is notified once. CI on the newest commit of the branch's pull request is notified as that pull request's notice.
-- **Repository events are not real time.** They come from GitHub's Events API, which GitHub says can take from 30 seconds to 6 hours. Only the last 90 days and 300 events are kept. To follow a pull request without that delay, watch it ([Watching a pull request](#watching-a-pull-request)).
+- **Repository events are not real time.** They come from GitHub's Events API, which GitHub says can take from 30 seconds to 6 hours. A notice that comes late says how long ago it happened. Only the last 90 days and 300 events are kept. To follow a pull request without that delay, watch it ([Watching a pull request](#watching-a-pull-request)).
 
 ## Pull requests (`/inbox pr`)
 
@@ -265,7 +266,7 @@ on("inbox.notified", async ($, e, next) => {
 | `repo` | `host/owner/repo` |
 | `label` | The registered repository's alias (its name when it has none), with the number for a watched pull request (`tts#20`). `null` for the branch's pull request |
 | `isSelf` | Whether the account `gh` is logged in as did it |
-| `text` | The line shown, in the language set in `/config` |
+| `text` | The line shown, in the language set in `/config`. It leaves out how long ago ([What it notifies](#what-it-notifies)), so a mod reading it aloud does not read the time too; the event's time is `event.at` |
 
 - Called only in the window that shows notices (the one used last), whatever the channel (toast, log, row, notify).
 - A notice stopped with `{ deny }` does not show and does not reach `inbox.notified`, but `/inbox log` still lists it.

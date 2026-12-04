@@ -51,6 +51,8 @@ export type Check = {
   annotations: Annotation[]
   /** How many annotations it has, those not asked for too. */
   annotationCount: number
+  /** ISO time it ended (a check run) or was set (a status); "" while a check run runs, or where an answer did not say. */
+  at: string
 }
 /** Someone a review is asked of: a person by their login, or a team by `org/team`. */
 export type Reviewer = { login: string; isTeam: boolean }
@@ -116,12 +118,12 @@ const CHECKS_LISTED = 100
  * (scalars), so they cost nothing; annotations are a connection a check run, which costs.
  */
 export const checksFields = (annotations: number) => `oid statusCheckRollup { state contexts(first: ${CHECKS_LISTED}) { totalCount nodes { __typename
-  ... on CheckRun { databaseId name status conclusion detailsUrl title
+  ... on CheckRun { databaseId name status conclusion detailsUrl title completedAt
     checkSuite { workflowRun { databaseId workflow { name } } }
     steps(first: 100) { nodes { name conclusion } }${
       annotations > 0 ? `\n    annotations(first: ${annotations}) { totalCount nodes { path annotationLevel title message location { start { line } } } }` : ""
     } }
-  ... on StatusContext { id context state description targetUrl } } } }`
+  ... on StatusContext { id context state description targetUrl createdAt } } } }`
 
 /** Reviewers whose last say `reviewersFields` asks for at most: as many as that may leave some out. */
 export const VERDICTS_ASKED = 50
@@ -285,6 +287,7 @@ export function parseChecks(value: unknown): { oid: string; state: string | null
           summary: text(node.title),
           annotations,
           annotationCount: Math.max(annotations.length, Number(object(node.annotations).totalCount) || 0),
+          at: text(node.completedAt),
         },
       ]
     }
@@ -303,6 +306,7 @@ export function parseChecks(value: unknown): { oid: string; state: string | null
           summary: text(node.description),
           annotations: [],
           annotationCount: 0,
+          at: text(node.createdAt),
         },
       ]
     }

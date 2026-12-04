@@ -32,12 +32,21 @@ const job = (id: number, name: string, conclusion: string | null, extra: Record<
   ...extra,
 })
 const ANNOTATED = job(11, "test", "FAILURE", {
+  completedAt: "2026-10-16T00:01:00Z",
   annotations: {
     totalCount: 2,
     nodes: [{ path: "src/a.ts", annotationLevel: "FAILURE", title: null, message: "Type 'string' is not assignable to type 'number'.", location: { start: { line: 12 } } }],
   },
 })
-const CIRCLE = { __typename: "StatusContext", id: "SC_1", context: "ci/circleci", state: "ERROR", description: "Your tests failed on CircleCI", targetUrl: "https://circleci.com/x" }
+const CIRCLE = {
+  __typename: "StatusContext",
+  id: "SC_1",
+  context: "ci/circleci",
+  state: "ERROR",
+  description: "Your tests failed on CircleCI",
+  targetUrl: "https://circleci.com/x",
+  createdAt: "2026-10-16T00:02:00Z",
+}
 const MIXED = [ANNOTATED, CIRCLE, job(12, "lint", null), job(13, "build", "SUCCESS"), job(14, "deploy", "CANCELLED")]
 const commit = (contexts: unknown[], oid = OID) => ({ oid, statusCheckRollup: { state: "FAILURE", contexts: { totalCount: contexts.length, nodes: contexts } } })
 
@@ -49,6 +58,8 @@ describe("what Claude reads of CI", () => {
     expect(checks[0]?.annotations).toEqual([{ path: "src/a.ts", line: 12, level: "FAILURE", title: "", message: "Type 'string' is not assignable to type 'number'." }])
     expect(checks[1]).toMatchObject({ name: "ci/circleci", isFailed: true, conclusion: "ERROR", actions: null, summary: "Your tests failed on CircleCI" })
     expect(checks[2]).toMatchObject({ isPending: true, conclusion: "" })
+    // When each ended, or was set: none while it runs.
+    expect(checks.slice(0, 3).map(check => check.at)).toEqual(["2026-10-16T00:01:00Z", "2026-10-16T00:02:00Z", ""])
     // A check of another app, linked elsewhere and with no workflow run, is no job of GitHub Actions.
     const [other] = parseChecks(commit([{ ...job(15, "app", "FAILURE"), detailsUrl: "https://app.example/1", checkSuite: { workflowRun: null } }])).checks
     expect(other?.actions).toBeNull()

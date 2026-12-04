@@ -38,7 +38,7 @@ import {
   viewerReviewArgv,
 } from "./act"
 import { type Ci, CI_ITEM_PREFIX, ciForPrompt, ciKey, isResult } from "./ci"
-import { CLOSED_ID, displayName, MERGED_ID, mergeSeen, newEvents, type Nicknames, plain, plainBlock, pullIds, snippet } from "./events"
+import { CLOSED_ID, displayName, lateBy, MERGED_ID, mergeSeen, newEvents, type Nicknames, plain, plainBlock, pullIds, snippet } from "./events"
 import { isRefused, type Pull, type PullRef, type PullState, parsePull, parsePullUrl, pullArgv, pullName, VERDICTS_ASKED } from "./github"
 import {
   addSharedSeen,
@@ -342,6 +342,8 @@ function toNicknames(value: unknown): Nicknames {
 const firstLine = (text: string) => text.trim().split("\n")[0] ?? ""
 
 const ago = (t: Messages, ms: number) => t.ago(Math.max(0, Math.round(ms / 1000)))
+/** What follows a notice's line that showed `seconds` after it happened (` (5m ago)`); "" where that is not known. */
+const lateNote = (t: Messages, seconds: number | undefined) => (seconds === undefined ? "" : t.paren(t.ago(seconds)))
 
 async function currentBranch($: EngineInterface) {
   const { exitCode, stdout } = await $.process.run(["git", "rev-parse", "--abbrev-ref", "HEAD"])
@@ -411,9 +413,19 @@ async function show($: EngineInterface, ctx: Context, notices: readonly InboxNot
   const each = final.slice(0, shown.length)
   // The rest are counted on a line of their own, which says "GitHub:" itself.
   const more = shown.length < list.length ? ctx.t.moreUpdates(list.length - shown.length) : undefined
-  if (ctx.channel === "row") await placeRows($, each, more)
+  // How long ago each happened, where it is a minute or more (GitHub's events can be hours late), goes after its line
+  // as it shows, not in its text: a hook on `inbox.notified` (one reading it aloud) gets what the notice says alone.
+  const now = await $.clock.now()
+  const late = (notice: InboxNotice) => {
+    const ms = lateBy(notice.event, now)
+    return ms === undefined ? undefined : Math.round(ms / 1000)
+  }
+  if (ctx.channel === "row") await placeRows($, ctx, each, more, late)
   else {
-    for (const notice of each) await tell($, ctx, notice.text, `GitHub: ${notice.text}`)
+    for (const notice of each) {
+      const line = `${notice.text}${lateNote(ctx.t, late(notice))}`
+      await tell($, ctx, line, `GitHub: ${line}`)
+    }
     if (more !== undefined) await tell($, ctx, more, more)
   }
   // Told once every hook on `inbox.notify` has answered, so what a hook there does is what shows.
@@ -431,13 +443,22 @@ async function tell($: EngineInterface, ctx: Context, line: string, logged: stri
 
 /**
  * Places each notice as a row of its own at the transcript's end, drawn as the log draws it with what was done a
- * link to it on GitHub, and `more`, the rest counted, as a dim one. A row that cannot stand (a Claude Code with no
- * rows yet, before 2.1.312) is the dim line the `log` channel writes instead.
+ * link to it on GitHub and `late` how long ago it happened, and `more`, the rest counted, as a dim one. A row that
+ * cannot stand (a Claude Code with no rows yet, before 2.1.312) is the dim line the `log` channel writes instead.
  */
-async function placeRows($: EngineInterface, notices: readonly InboxNotice[], more: string | undefined) {
+async function placeRows(
+  $: EngineInterface,
+  ctx: Context,
+  notices: readonly InboxNotice[],
+  more: string | undefined,
+  late: (notice: InboxNotice) => number | undefined,
+) {
   const now = await $.clock.now()
   const wanted: Array<Omit<GhPlaced, "id">> = [
-    ...notices.map(notice => ({ text: notice.text, url: notice.event.url, made: madeOf(notice.event) })),
+    ...notices.map(notice => {
+      const seconds = late(notice)
+      return { text: notice.text, url: notice.event.url, made: madeOf(notice.event), ...(seconds === undefined ? {} : { late: seconds }) }
+    }),
     ...(more === undefined ? [] : [{ text: more, url: "" }]),
   ]
   let rows: GhPlaced[] = []
@@ -455,7 +476,8 @@ async function placeRows($: EngineInterface, notices: readonly InboxNotice[], mo
     return [...list, ...rows].slice(-PLACED_KEPT)
   })
   for (const row of rows) {
-    if (!(await isPlaced($, row.id))) $.ui.log(row.made === undefined ? row.text : `GitHub: ${row.text}`)
+    if (await isPlaced($, row.id)) continue
+    $.ui.log(row.made === undefined ? row.text : `GitHub: ${row.text}${lateNote(ctx.t, row.late)}`)
   }
 }
 
@@ -2435,7 +2457,9 @@ export const register: Register = (on, options) => {
     if (row === undefined) return next(e)
     const ui = $.ui.resolve(e)
     if (row.made === undefined) return <ui.Text dimColor>{row.text}</ui.Text>
-    return drawLogRow(ui, { text: row.text, url: row.url, when: "" }, row.made, undefined, "GitHub: ")
+    // How long ago it happened as it was told, as the toast says it: the row is not drawn again as time goes on.
+    const when = lateNote(t, typeof row.late === "number" ? row.late : undefined)
+    return drawLogRow(ui, { text: row.text, url: row.url, when }, row.made, undefined, "GitHub: ")
   })
 
   // The log pane: every notice kept, newest first, a page at a time; narrowed to one repository, its notices alone.
