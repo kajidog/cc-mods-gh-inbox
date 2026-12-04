@@ -63,6 +63,7 @@ import {
   toSessionHistory,
   toSharedSeen,
   unheld,
+  withNote,
 } from "./history"
 import { type Language, MESSAGES, type Messages, splitNotice, toLanguage } from "./i18n"
 import { changeOf, type Latest, type LatestItem, latestArgv, latestKey, latestWanted, parseLatest } from "./latest"
@@ -413,8 +414,8 @@ async function show($: EngineInterface, ctx: Context, notices: readonly InboxNot
   const each = final.slice(0, shown.length)
   // The rest are counted on a line of their own, which says "GitHub:" itself.
   const more = shown.length < list.length ? ctx.t.moreUpdates(list.length - shown.length) : undefined
-  // How long ago each happened, where it is a minute or more (GitHub's events can be hours late), goes after its line
-  // as it shows, not in its text: a hook on `inbox.notified` (one reading it aloud) gets what the notice says alone.
+  // How long ago each happened, where it is a minute or more (GitHub's events can be hours late), goes after what was
+  // done as it shows, not in its text: a hook on `inbox.notified` (one reading it aloud) gets what the notice says alone.
   const now = await $.clock.now()
   const late = (notice: InboxNotice) => {
     const ms = lateBy(notice.event, now)
@@ -423,7 +424,7 @@ async function show($: EngineInterface, ctx: Context, notices: readonly InboxNot
   if (ctx.channel === "row") await placeRows($, ctx, each, more, late)
   else {
     for (const notice of each) {
-      const line = `${notice.text}${lateNote(ctx.t, late(notice))}`
+      const line = withNote(notice.text, madeOf(notice.event), lateNote(ctx.t, late(notice)))
       await tell($, ctx, line, `GitHub: ${line}`)
     }
     if (more !== undefined) await tell($, ctx, more, more)
@@ -477,7 +478,7 @@ async function placeRows(
   })
   for (const row of rows) {
     if (await isPlaced($, row.id)) continue
-    $.ui.log(row.made === undefined ? row.text : `GitHub: ${row.text}${lateNote(ctx.t, row.late)}`)
+    $.ui.log(row.made === undefined ? row.text : `GitHub: ${withNote(row.text, row.made, lateNote(ctx.t, row.late))}`)
   }
 }
 

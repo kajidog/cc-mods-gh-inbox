@@ -22,7 +22,7 @@ It writes to GitHub only to merge, close or draft a pull request, or to approve 
 
 - On a pull request seen for the first time, what is already there is not notified.
 - Your own activity is not notified by default. A merge is notified even when it is yours.
-- A notice that shows a minute or more after its event happened says how long ago (`alice commented: Isn't this null check unneeded? (5m ago)`), so one that the check interval or GitHub held back says so. With `row` it follows what was done on the first line, and stays as it was when the notice showed. A pull request's commits do not say it: their time is when the commit was made, not when it was pushed.
+- A notice that shows a minute or more after its event happened says how long ago (`alice commented (5m ago): Isn't this null check unneeded?`), so one that the check interval or GitHub held back says so. It follows what was done, ahead of what was written, as a toast cuts a long notice's end short (at the end where another mod rewrote the line). With `row` it follows what was done on the first line too, and stays as it was when the notice showed. A pull request's commits do not say it: their time is when the commit was made, not when it was pushed.
 - Notices show only in the window used last among those alive. `/inbox log` lists them in every window.
 - `/inbox log` is shared by every window (session): it lists the notices of other windows, closed ones too.
 - What came while no window was open is listed by the next window that opens, at its first check, with one line saying how many (they are not shown one by one). That covers what GitHub still returns, within 30 days of the last look.

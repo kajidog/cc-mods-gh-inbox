@@ -2,7 +2,7 @@ import { expect, test } from "claude-code/testing"
 
 import type { GhEvent } from "../types"
 
-import { BODY_KEPT, HISTORY_KEPT, keptItems, latest, mergeHistories, toKept, unheld } from "../hooks/history"
+import { BODY_KEPT, HISTORY_KEPT, keptItems, latest, mergeHistories, toKept, unheld, withNote } from "../hooks/history"
 
 const event = (id: string, at: string, pull = "o/r#1", url = "https://github.com/o/r/pull/1"): GhEvent => ({
   id,
@@ -105,4 +105,20 @@ test("latest lists by when it happened, one with no time beside the one added be
   const history = [event("b", "2026-10-16T02:00:00Z"), event("none", ""), event("a", "2026-10-16T01:00:00Z"), event("c", "2026-10-16T03:00:00Z")]
   expect(latest(history, 10).map(one => one.id)).toEqual(["a", "b", "none", "c"])
   expect(latest(history, 2).map(one => one.id)).toEqual(["none", "c"])
+})
+
+test("withNote puts a note after who did what, its short name before it, ahead of what was written", () => {
+  const comment = { head: "someoneさんが #3 にコメントしました", label: "r" }
+  expect(withNote("[r] someoneさんが #3 にコメントしました。Looks good", comment, "（5分前）")).toBe("[r] someoneさんが #3 にコメントしました（5分前）。Looks good")
+  expect(withNote("someone commented: Looks good", { head: "someone commented" }, " (5m ago)")).toBe("someone commented (5m ago): Looks good")
+  // A notice that is its head alone, and one of a watched pull request, named by its number too.
+  expect(withNote("#7 was merged.", { head: "#7 was merged" }, " (2h ago)")).toBe("#7 was merged (2h ago).")
+  expect(withNote("[tts#20] bさんが承認しました。LGTM", { head: "bさんが承認しました", label: "tts#20" }, "（1分前）")).toBe("[tts#20] bさんが承認しました（1分前）。LGTM")
+})
+
+test("withNote puts it at the end of a line that no longer starts with its head, or was kept with none; nothing for no note", () => {
+  const comment = { head: "someoneさんが #3 にコメントしました", label: "r" }
+  expect(withNote("★ [r] someoneさんが #3 にコメントしました。Looks good", comment, "（5分前）")).toBe("★ [r] someoneさんが #3 にコメントしました。Looks good（5分前）")
+  expect(withNote("[r] someoneさんが #3 にコメントしました。Looks good", {}, "（5分前）")).toBe("[r] someoneさんが #3 にコメントしました。Looks good（5分前）")
+  expect(withNote("[r] someoneさんが #3 にコメントしました。Looks good", comment, "")).toBe("[r] someoneさんが #3 にコメントしました。Looks good")
 })

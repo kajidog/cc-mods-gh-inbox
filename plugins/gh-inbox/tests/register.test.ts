@@ -397,7 +397,7 @@ test("at a first look while another session is alive, what it has not told yet i
 
   await $.command.run(CHECK)
   // A day after it happened, as GitHub's events may come: the notice says so.
-  expect(github.toasts).toEqual(["[r] someoneさんが #3 にコメントしました。Looks good（1日前）"])
+  expect(github.toasts).toEqual(["[r] someoneさんが #3 にコメントしました（1日前）。Looks good"])
 })
 
 test("at a first look while another session is alive and showing, what it has not listed yet is left for it to tell how many", JA, async ($, on) => {
@@ -869,7 +869,7 @@ test("the log channel says GitHub: once on the line counting what is not shown o
 /** The clock at a check that comes `ms` after COMMENT happened, its first look a check before. */
 const lateClock = (on: On, ms: number) => mock.clock(on, { now: Date.parse(COMMENT.created_at) + ms - 61_000 })
 
-test("a notice that comes a minute or more after it happened says how long ago after its line; a hook on inbox.notified is told it without", JA, async ($, on) => {
+test("a notice that comes a minute or more after it happened says how long ago after what was done; a hook on inbox.notified is told it without", JA, async ($, on) => {
   mock.store(on, { repos: { [KEY]: { kinds: ["comment"], alias: "r" } } })
   const clock = lateClock(on, 5 * 60_000)
   const github = fakeGitHub(on, [[], [COMMENT]])
@@ -882,7 +882,8 @@ test("a notice that comes a minute or more after it happened says how long ago a
   await $.command.run(CHECK)
   await clock.advance(61_000)
   await $.command.run(CHECK)
-  expect(github.toasts).toEqual(["[r] someoneさんが #3 にコメントしました。Looks good（5分前）"])
+  // Before what was written, which a narrow toast cuts short.
+  expect(github.toasts).toEqual(["[r] someoneさんが #3 にコメントしました（5分前）。Looks good"])
   // What another mod reads aloud or sends on is what the notice says, and the log keeps it so.
   expect(told).toEqual(["[r] someoneさんが #3 にコメントしました。Looks good"])
   expect((await $.command.run({ ...CHECK, args: "log text" })).text).toBe("[r] someoneさんが #3 にコメントしました。Looks good\n  u（5分前）")
@@ -899,7 +900,7 @@ test("a notice that comes within a minute of what happened says nothing of when"
   expect(github.toasts).toEqual(["[r] someoneさんが #3 にコメントしました。Looks good"])
 })
 
-test("the log channel says how long ago after the line, and so does the dim line of a row that cannot stand", { options: { language: "ja", channel: "log" } }, async ($, on) => {
+test("the log channel says how long ago after what was done", { options: { language: "ja", channel: "log" } }, async ($, on) => {
   mock.store(on, { repos: { [KEY]: { kinds: ["comment"], alias: "r" } } })
   const clock = lateClock(on, 2 * 3600_000)
   const github = fakeGitHub(on, [[], [COMMENT]])
@@ -907,7 +908,30 @@ test("the log channel says how long ago after the line, and so does the dim line
   await $.command.run(CHECK)
   await clock.advance(61_000)
   await $.command.run(CHECK)
-  expect(github.logs).toEqual(["GitHub: [r] someoneさんが #3 にコメントしました。Looks good（2時間前）"])
+  expect(github.logs).toEqual(["GitHub: [r] someoneさんが #3 にコメントしました（2時間前）。Looks good"])
+})
+
+test("where Claude Code places no rows, the dim line the row channel writes says how long ago too", ROW, async ($, on) => {
+  mock.store(on, { repos: { [KEY]: { kinds: ["comment"], alias: "r" } } })
+  const clock = lateClock(on, 5 * 60_000)
+  const github = fakeGitHub(on, [[], [COMMENT]])
+
+  await $.command.run(CHECK)
+  await clock.advance(61_000)
+  await $.command.run(CHECK)
+  expect(github.logs).toEqual(["GitHub: [r] someoneさんが #3 にコメントしました（5分前）。Looks good"])
+})
+
+test("a notice a hook rewrote says how long ago at its end, where what was done can no longer be found", JA, async ($, on) => {
+  mock.store(on, { repos: { [KEY]: { kinds: ["comment"], alias: "r" } } })
+  const clock = lateClock(on, 5 * 60_000)
+  const github = fakeGitHub(on, [[], [COMMENT]])
+  on("inbox.notify", async (_$, e, next) => next({ ...e, text: `★ ${e.text}` }))
+
+  await $.command.run(CHECK)
+  await clock.advance(61_000)
+  await $.command.run(CHECK)
+  expect(github.toasts).toEqual(["★ [r] someoneさんが #3 にコメントしました。Looks good（5分前）"])
 })
 
 test("the row channel draws how long ago it happened dim after what was done, as the log pane does, and keeps it as it was told", ROW, async ($, on) => {
@@ -2374,7 +2398,7 @@ test("a late notice says how long ago in English by default", async ($, on) => {
   await $.command.run(CHECK)
   await clock.advance(61_000)
   await $.command.run(CHECK)
-  expect(github.toasts).toEqual(["[r] someone commented on #3: Looks good (5m ago)"])
+  expect(github.toasts).toEqual(["[r] someone commented on #3 (5m ago): Looks good"])
 })
 
 test("with none of the person's own open, the band heads those asked of them as its own", async ($, on) => {

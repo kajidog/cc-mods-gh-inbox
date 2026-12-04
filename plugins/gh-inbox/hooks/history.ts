@@ -173,6 +173,21 @@ export function splitLabel(text: string, known?: string | null): { label: string
   return { label, rest: text.slice(label.length) }
 }
 
+/**
+ * `text` with `note` put where it says what was done: after its head (who did what, its short name in brackets
+ * before it), so a toast that cuts a long line short still shows it, ahead of what a person wrote. Where the text no
+ * longer starts with the head it was made with (a hook rewrote it), at its end.
+ */
+export function withNote(text: string, made: { head?: string; label?: string }, note: string): string {
+  const { head } = made
+  if (note === "" || head === undefined || head === "") return `${text}${note}`
+  const { label, rest } = splitLabel(text, made.label ?? null)
+  const lead = label.length + (rest.length - rest.trimStart().length)
+  if (!text.startsWith(head, lead)) return `${text}${note}`
+  const at = lead + head.length
+  return `${text.slice(0, at)}${note}${text.slice(at)}`
+}
+
 /** The repository a notice came from: `owner/repo`, its pull request's number left off. */
 export const repoOfEvent = (event: Pick<GhEvent, "pull">) => event.pull.replace(/#\d+$/, "")
 
