@@ -295,7 +295,7 @@ const en = {
   ].join("\n"),
   prTitle: "Pull requests",
   prListOpened: "Opened the pull requests in a pane: press one to show it.",
-  prOpened: 'Showed it in the pane, to read. "Hand to Claude" chooses what goes with your next prompt; "Actions" merges, closes or approves it.',
+  prOpened: 'Showed it in the pane. Press [ ] on a card to choose what goes with your next prompt, then "Attach"; "Actions" merges, closes or approves it.',
   prNone: "No pull requests to list. Show one with /inbox pr owner/repo#12.",
   /** A group's heading in the list, and how many of all it shows. */
   prGroup: (group: string, shown: number, total: number) =>
@@ -330,8 +330,8 @@ const en = {
   /** Closing the pull request, not the pane: told apart from `close`. */
   prClose: "Close PR",
   prReload: "Reload",
-  /** The buttons that go from where a pull request stands to the screen that hands it to Claude, or that acts on it, and back. */
-  prToPick: "Hand to Claude…",
+  /** The buttons that go from where a pull request stands to the screen of all Claude reads of each item, or that acts on it, and back. */
+  prToPick: "What Claude reads…",
   prToActions: "Actions…",
   prBack: "Back",
   /** A section of where a pull request stands, under a rule: its CI, its description, its reviews and comments. */
@@ -348,6 +348,8 @@ const en = {
   cardDetails: "▸ Details",
   /** Replies not fetched, of a thread with more than are asked for. */
   cardRepliesLeftOut: (n: number) => `${count(n, "earlier reply", "earlier replies")} not shown`,
+  /** How a card is chosen to hand to Claude, under the buttons of where a pull request stands. */
+  cardsHint: 'Press [ ] on a card to choose it (a review with its line comments). "Attach" hands them to Claude with the next prompt you send.',
   prPickHeading: "Choose what to hand to Claude",
   prActionsHeading: "What to do to it",
   /** The two kinds of what can be done to it, each under a rule: what is sent to GitHub once confirmed, and watching it. */
@@ -746,7 +748,7 @@ const ja: Messages = {
   ].join("\n"),
   prTitle: "PR",
   prListOpened: "PR の一覧をペインで開きました。押すとその PR を開きます。",
-  prOpened: "ペインで開きました（見るだけの画面です）。「Claude に渡す」で次のプロンプトに添えるものを選び、「操作」でマージ・クローズ・承認などをします。",
+  prOpened: "ペインで開きました。カードの [ ] で次のプロンプトに添えるものを選んで「添付する」を押し、「操作」でマージ・クローズ・承認などをします。",
   prNone: "出せる PR はありません。/inbox pr owner/repo#12 で開けます。",
   prGroup: (group, shown, total) =>
     `${
@@ -778,7 +780,7 @@ const ja: Messages = {
   prUnapprove: "承認を取り消す",
   prClose: "クローズする",
   prReload: "読み直す",
-  prToPick: "Claude に渡す…",
+  prToPick: "渡す全文を見る…",
   prToActions: "操作…",
   prBack: "戻る",
   prSection: (section, n = 0) => (section === "ci" ? "CI" : section === "description" ? "説明文" : `レビュー・コメント${n > 0 ? `（${n}件）` : ""}`),
@@ -788,6 +790,7 @@ const ja: Messages = {
   cardFold: "▾ たたむ",
   cardDetails: "▸ 詳しく",
   cardRepliesLeftOut: n => `前の返信${n}件は出していません`,
+  cardsHint: "カードの [ ] で選びます（レビューはその行コメントもまとめて）。「添付する」で、次に送るプロンプトと一緒に Claude に渡します。",
   prPickHeading: "Claude に渡すものを選ぶ",
   prActionsHeading: "操作",
   prActionsGitHub: "GitHub に送るもの",

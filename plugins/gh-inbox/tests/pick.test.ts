@@ -259,7 +259,7 @@ test("a review chosen goes with its threads and their replies in the next prompt
     return h(Text, null, "other band") as RenderElement
   })
 
-  expect(await $.command.run(PICK)).toMatchObject({ text: expect.stringContaining("「Claude に渡す」") })
+  expect(await $.command.run(PICK)).toMatchObject({ text: expect.stringContaining("「添付する」") })
   const pane = await pickScreen($)
   await pane.press({ key: "R1" })
   expect((await pane.find({ key: "T2" }))?.props.label).toBe("[x] src/b.ts:3 Rename this（解決済み・古い差分）")
@@ -305,7 +305,7 @@ test("each item carries what its card draws to read: who wrote it, how it stands
   expect(card("T2")).toMatchObject({ place: "src/b.ts:3", isResolved: true, isOutdated: true, replies: [] })
 })
 
-test("where the pull request stands is a screen to read alone: a card each, a review with its threads, nothing on it to choose or change", JA, async ($, on) => {
+test("where the pull request stands draws a card each, a review with its threads, colored by what it says", JA, async ($, on) => {
   mock.store(on, {})
   mock.clock(on, { now: Date.parse("2026-10-17T01:00:00Z") })
   fakeGh(on, "feat/x")
@@ -314,8 +314,8 @@ test("where the pull request stands is a screen to read alone: a card each, a re
   const pane = await $.ui.mount(PANE)
   const texts = async () => (await pane.findAll({ type: "Text" })).map(one => one.text)
   const markdown = async () => (await pane.findAll({ type: "Markdown" })).map(one => one.props.text)
-  // Nothing to choose: that is the screen that hands it to Claude.
-  for (const key of ["R1", "T1", "C1", "stage", "unfold:T1"]) expect(await pane.find({ key })).toBeUndefined()
+  // What all Claude reads of each is on the screen of its own.
+  expect(await pane.find({ key: "unfold:T1" })).toBeUndefined()
   expect(await texts()).toContainEqual(expect.stringMatching(/^── レビュー・コメント（2件） ─+$/))
 
   // A review's card is colored by what it says, its threads in it, each colored by whether it is still open.
@@ -347,13 +347,57 @@ test("where the pull request stands is a screen to read alone: a card each, a re
   await pane.press({ key: "fold:T2" })
   expect((await pane.find({ key: "fold:T2" }))?.props.label).toBe("▸ 続き17行")
 
-  // What goes with a prompt is what Claude reads: what the cards draw is not kept with it.
+})
+
+test("a card is chosen by the box it leads with, a review with its threads; Attach hands them to Claude with the next prompt", JA, async ($, on) => {
+  mock.store(on, {})
+  mock.clock(on, { now: Date.parse("2026-10-17T01:00:00Z") })
+  fakeGh(on, "feat/x")
+  const contexts = sentContexts(on)
+
+  expect(await $.command.run(PICK)).toMatchObject({ text: expect.stringContaining("カードの [ ] で") })
+  const pane = await $.ui.mount(PANE)
+  const box = async (key: string) => (await pane.find({ key }))?.props
+  // Each card leads with its box, in it: the comment's, the review's and each of its threads'.
+  for (const key of ["C1", "R1", "T1", "T2"]) expect(await box(key)).toMatchObject({ label: "[ ]", dimColor: true })
+  expect((await pane.find({ key: "card:R1" }))?.text).toStartWith("[ ]")
+  expect((await pane.find({ key: "card:T2" }))?.text).toStartWith("[ ]")
+  // No key presses one: a key typed for the prompt chooses nothing. How to choose is said, chosen or not.
+  for (const key of ["C1", "R1", "T1", "T2"]) expect((await box(key))?.hotkey).toBeUndefined()
+  expect(await pane.find({ type: "Text", text: "カードの [ ] で選びます（レビューはその行コメントもまとめて）。「添付する」で、次に送るプロンプトと一緒に Claude に渡します。" })).toBeDefined()
+  expect(await box("stage")).toMatchObject({ label: "添付する（0件）", hotkey: "a" })
+  expect((await box("stage"))?.variant).toBeUndefined()
+
+  // A review is chosen with its threads; a thread taken off leaves it chosen in part.
+  await pane.press({ key: "R1" })
+  for (const key of ["R1", "T1", "T2"]) expect(await box(key)).toMatchObject({ label: "[x]", dimColor: false })
+  expect(await box("stage")).toMatchObject({ label: "添付する（3件）", variant: "primary" })
+  await pane.press({ key: "T2" })
+  expect((await box("R1"))?.label).toBe("[-]")
+  expect((await box("T2"))?.label).toBe("[ ]")
+  await pane.press({ key: "C1" })
+  expect((await box("stage"))?.label).toBe("添付する（3件）")
+
+  // What all Claude reads of each shows what the cards chose, and chooses the same.
   await pane.press({ key: "to:pick" })
   expect(await pane.find({ type: "Text", text: "Claude に渡すものを選ぶ" })).toBeDefined()
+  expect((await box("R1"))?.label).toStartWith("[-] ")
+  expect((await box("C1"))?.label).toStartWith("[x] ")
   await pane.press({ key: "C1" })
+  await pane.press({ key: "back" })
+  expect((await box("C1"))?.label).toBe("[ ]")
+  await pane.press({ key: "C1" })
+
+  // What goes with a prompt is what Claude reads: what the cards draw is not kept with it.
   await pane.press({ key: "stage" })
   const band = await $.ui.mount(BAND)
-  expect(await band.find({ text: "o/r#5 の1件を添付中" })).toBeDefined()
+  expect(await band.find({ text: "o/r#5 の3件を添付中" })).toBeDefined()
+  await $.prompt.submit({ text: "直して", wait: false, origin: { kind: "composer" } })
+  const block = (contexts[0] ?? []).join("\n")
+  expect(block).toContain("This null check is not needed")
+  expect(block).toContain("Please split this")
+  expect(block).toContain("Coverage dropped")
+  expect(block).not.toContain("Rename this")
 })
 
 test("shownContext drops the fences and the context's heading marks, and keeps what was written inside as it is", () => {
@@ -560,7 +604,7 @@ test("the pane of /inbox pr and the band speak English by default", async ($, on
     return h(Text, null, "other band") as RenderElement
   })
 
-  expect(await $.command.run(PICK)).toMatchObject({ text: expect.stringContaining('"Hand to Claude"') })
+  expect(await $.command.run(PICK)).toMatchObject({ text: expect.stringContaining('"Attach"') })
   const pane = await pickScreen($)
   await pane.press({ key: "R1" })
   expect((await pane.find({ key: "stage" }))?.props.label).toBe("Attach (3)")

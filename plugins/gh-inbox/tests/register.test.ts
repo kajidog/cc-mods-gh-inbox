@@ -2067,14 +2067,14 @@ test("/inbox pr asks where more of one repository's pull requests stand than one
   expect(github.asked.filter(argv => argv.some(word => word.includes("issueOrPullRequest")))).toHaveLength(2)
 })
 
-test("the pane of /inbox pr <PR> says where it stands to read alone, and goes to a screen of what can be done to it, which says why what was pressed cannot be", JA, async ($, on) => {
+test("the pane of /inbox pr <PR> says where it stands, and goes to a screen of what can be done to it, which says why what was pressed cannot be", JA, async ($, on) => {
   mock.store(on, {})
   mock.clock(on, { now: 1_000_000 })
   let says: PullSays = { mergeState: "BLOCKED", reviewDecision: "REVIEW_REQUIRED" }
   const github = actingGitHub(on, () => says)
 
   expect(await $.command.run({ ...CHECK, args: "pr 12" })).toEqual({
-    text: "ペインで開きました（見るだけの画面です）。「Claude に渡す」で次のプロンプトに添えるものを選び、「操作」でマージ・クローズ・承認などをします。",
+    text: "ペインで開きました。カードの [ ] で次のプロンプトに添えるものを選んで「添付する」を押し、「操作」でマージ・クローズ・承認などをします。",
   })
   expect(github.opened).toEqual(["gh-inbox-pr"])
   const pane = await $.ui.mount(PR_PANE)
@@ -2088,9 +2088,11 @@ test("the pane of /inbox pr <PR> says where it stands to read alone, and goes to
   expect(await texts()).toContain("abc1234  ○ レビュー待ち")
   expect((await pane.find({ key: "header" }))?.props).toMatchObject({ borderStyle: "round", borderColor: "permission" })
   expect(await pane.find({ type: "Text", text: "レビュー・コメントはありません。" })).toBeDefined()
-  // Nothing on it changes the pull request or what goes with the next prompt: it goes to the screens that do.
-  for (const key of ["pr:watch", "pr:merge", "pr:draft", "pr:approve", "pr:close", "stage", "R1"]) expect(await pane.find({ key })).toBeUndefined()
-  expect(await label("to:pick")).toBe("Claude に渡す…")
+  // Nothing on it changes the pull request: it goes to the screen that does. What goes with the next prompt is chosen
+  // on its cards, and changes only by "Attach".
+  for (const key of ["pr:watch", "pr:merge", "pr:draft", "pr:approve", "pr:close"]) expect(await pane.find({ key })).toBeUndefined()
+  expect(await label("stage")).toBe("添付する（0件）")
+  expect(await label("to:pick")).toBe("渡す全文を見る…")
   expect(await label("to:actions")).toBe("操作…")
 
   await pane.press({ key: "to:actions" })
@@ -2222,13 +2224,13 @@ test("/inbox pr speaks English by default", async ($, on) => {
 
   expect(await $.command.run({ ...CHECK, args: "pick" })).toEqual({ text: "/inbox pick is now part of /inbox pr: /inbox pr show for this branch's pull request, /inbox pr 12 for another." })
   expect(await $.command.run({ ...CHECK, args: "pr pick" })).toEqual({
-    text: 'Showed it in the pane, to read. "Hand to Claude" chooses what goes with your next prompt; "Actions" merges, closes or approves it.',
+    text: 'Showed it in the pane. Press [ ] on a card to choose what goes with your next prompt, then "Attach"; "Actions" merges, closes or approves it.',
   })
   const pane = await $.ui.mount(PR_PANE)
   expect(await pane.find({ type: "Text", text: "opened by alice" })).toBeDefined()
   expect((await pane.findAll({ type: "Text" })).map(one => one.text)).toContain("abc1234  ● ready to merge")
   expect(await pane.find({ type: "Text", text: /^── Reviews and comments ─+$/ })).toBeDefined()
-  expect((await pane.find({ key: "to:pick" }))?.props.label).toBe("Hand to Claude…")
+  expect((await pane.find({ key: "to:pick" }))?.props.label).toBe("What Claude reads…")
   expect((await pane.find({ key: "to:actions" }))?.props.label).toBe("Actions…")
   await pane.press({ key: "to:actions" })
   expect((await pane.find({ key: "pr:merge" }))?.props.label).toBe("Merge")
