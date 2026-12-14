@@ -1,5 +1,5 @@
 import { atom, read, update } from "claude-code"
-import type { EngineInterface, Register, Timer } from "claude-code"
+import type { EngineInterface, Register, RenderNode, Timer } from "claude-code"
 
 import type {
   GhAct,
@@ -228,7 +228,7 @@ const logLatest = atom({ plugin: "gh-inbox", key: "logLatest" } as const, {} as 
 const pickUnfolded = atom({ plugin: "gh-inbox", key: "pickUnfolded" } as const, [] as string[])
 /** The pull request the pane of `/inbox pr` shows; null while it shows the list. */
 const prDetail = atom({ plugin: "gh-inbox", key: "prDetail" } as const, null as GhPrDetail | null)
-// Which screen of the pull request it shows: where it stands to read, what to hand to Claude, what can be done to it.
+// Which screen of the pull request it shows: where it stands and its cards to choose from, all Claude reads of each, what can be done to it.
 const prScreen = atom({ plugin: "gh-inbox", key: "prScreen" } as const, "status" as GhPrScreen)
 /** What the list of `/inbox pr` looked for as it opened. */
 const prFound = atom({ plugin: "gh-inbox", key: "prFound" } as const, null as GhPrFound | null)
@@ -1901,7 +1901,7 @@ async function runAct($: EngineInterface, ctx: Context) {
       else if (!isBranchPull(ctx, held.pull) && findWatched(await readWatched($), held.pull) === undefined)
         $.ui.toast(ctx.t.actDone(held.kind, name), { timeoutMs: TOAST_MS })
     } else $.ui.toast(ctx.t.actDone(held.kind, name), { timeoutMs: TOAST_MS })
-    // The pull request `/inbox pr` shows says what was done to it, back on the screen to read it.
+    // The pull request `/inbox pr` shows says what was done to it, back on its first screen.
     const shown = await read($, prDetail)
     if (ref !== null && shown?.pull.toLowerCase() === held.pull.toLowerCase()) {
       await update($, prScreen, (): GhPrScreen => "status")
@@ -1966,7 +1966,7 @@ async function loadHeader($: EngineInterface, ctx: Context, ref: PullRef, isFres
   if (showing === ctx.prShowings) await update($, prDetail, () => shown)
 }
 
-/** Shows the pull request `ref` in the pane of `/inbox pr`, on the screen to read it: where it stands, and what it holds. */
+/** Shows the pull request `ref` in the pane of `/inbox pr`, on its first screen: where it stands, and what it holds, a card each. */
 async function showPull($: EngineInterface, ctx: Context, ref: PullRef, isFresh = false) {
   await update($, prScreen, (): GhPrScreen => "status")
   await Promise.all([loadHeader($, ctx, ref, isFresh), loadItems($, ctx, ref)])
@@ -2639,7 +2639,8 @@ export const register: Register = (on, options) => {
   })
 
   // The pane of `/inbox pr`: the list of pull requests, a group each, a row each that opens it; or one of them, on one of
-  // three screens: where it stands and what it holds, to read alone; what of it to hand to Claude; what can be done to it.
+  // three screens: where it stands and what it holds, a card each to choose to hand to Claude; all Claude reads of each, to
+  // choose from too; what can be done to it.
   on("ui.render", { component: "Pane", requestId: PR_PANE }, async ($, e) => {
     const { Box, Text, Button, Link, Markdown } = $.ui.resolve(e)
     const detail = await read($, prDetail)
@@ -2793,6 +2794,29 @@ export const register: Register = (on, options) => {
     const isItems = items?.stage === "items" && items.pull.toLowerCase() === detail.pull.toLowerCase()
     const itemsFailed = items?.stage === "error" && !(detail.stage === "error" && detail.message === items.message) ? items.message : undefined
     const unfold = (id: string) => () => void update($, pickUnfolded, list => (list.includes(id) ? list.filter(one => one !== id) : [...list, id]))
+    /** How many of what an item stands for are chosen (a review with its threads), of how many, and its mark: `x` all, `-` some. */
+    const chosenOf = (id: string) => {
+      const ids = isItems ? idsOf(items.items, id) : [id]
+      const count = isItems ? ids.filter(one => items.chosen.includes(one)).length : 0
+      return { count, mark: count === ids.length ? "x" : count > 0 ? "-" : " " }
+    }
+    /** Turns an item on or off: keys pressed in a row each read what the one before wrote. */
+    const toggle = (id: string) => () => {
+      ctx.toggling = ctx.toggling.then(() => toggleItem($, id)).catch(() => undefined)
+    }
+    /** Hands what is chosen to Claude with the next prompt: after the toggles pressed before it, so it stages what they chose. */
+    const attach = (isLoud: boolean) =>
+      isItems ? (
+        <Button
+          key="stage"
+          hotkey="a"
+          variant={isLoud ? "primary" : undefined}
+          label={t.attach(items.chosen.length)}
+          onPress={() => {
+            ctx.toggling = ctx.toggling.then(() => stageChosen($, ctx)).catch(() => undefined)
+          }}
+        />
+      ) : null
     /** Its number, a link to it, and its title. */
     const heading = (shown: Extract<GhPrDetail, { stage: "pull" }>) => {
       const shownRef = refOfPullKey(shown.pull)
@@ -2892,9 +2916,7 @@ export const register: Register = (on, options) => {
               <Text dimColor>{items.items.length === 0 ? t.noItems : t.itemsHint}</Text>
               {items.items.map((item, index) => {
                 // A review shows whether it is chosen with all its threads, in part, or not at all.
-                const ids = idsOf(items.items, item.id)
-                const count = ids.filter(id => items.chosen.includes(id)).length
-                const mark = count === ids.length ? "x" : count > 0 ? "-" : " "
+                const { count, mark } = chosenOf(item.id)
                 const isUnfolded = unfolded.includes(item.id)
                 return (
                   <Box key={`row:${item.id}`} flexDirection="column" paddingLeft={item.parent === undefined ? 0 : 4}>
@@ -2906,10 +2928,7 @@ export const register: Register = (on, options) => {
                         plain
                         dimColor={count === 0}
                         label={`[${mark}] ${plain(item.label)}`}
-                        onPress={() => {
-                          // Keys pressed in a row each read what the one before wrote.
-                          ctx.toggling = ctx.toggling.then(() => toggleItem($, item.id)).catch(() => undefined)
-                        }}
+                        onPress={toggle(item.id)}
                       />
                     </Box>
                     {isUnfolded && (
@@ -2927,18 +2946,7 @@ export const register: Register = (on, options) => {
             </Box>
           )}
           <Box flexWrap="wrap">
-            {isItems && (
-              <Button
-                key="stage"
-                hotkey="a"
-                variant="primary"
-                label={t.attach(items.chosen.length)}
-                onPress={() => {
-                  // After the toggles pressed before it, so it stages what they chose.
-                  ctx.toggling = ctx.toggling.then(() => stageChosen($, ctx)).catch(() => undefined)
-                }}
-              />
-            )}
+            {attach(true)}
             {back}
             {close}
           </Box>
@@ -2985,22 +2993,44 @@ export const register: Register = (on, options) => {
       if (when === undefined) return card.url === "" ? null : <Link href={plain(card.url)}>GitHub</Link>
       return card.url === "" ? <Text dimColor>{when}</Text> : <Link href={plain(card.url)}>{when}</Link>
     }
+    /**
+     * A card's first line, led by the box that chooses it to hand to Claude (a review with its threads, its mark saying
+     * whether all, some or none of them are). The box has no hotkey, so a key pressed by mistake chooses nothing, and
+     * draws as wide chosen or not, so nothing moves under the pointer.
+     */
+    const headed = (item: GhPickItem, line: RenderNode) => {
+      const { count, mark } = chosenOf(item.id)
+      return (
+        <Box key={`head:${item.id}`}>
+          <Button key={item.id} plain dimColor={count === 0} label={`[${mark}]`} onPress={toggle(item.id)} />
+          <Box paddingLeft={1}>{line}</Box>
+        </Box>
+      )
+    }
     /** A thread of line comments, as a card of its own: where it is and whether it is still open above what was said. */
     const threadCard = (item: GhPickItem, reviewer?: string) => {
       const card = item.card
-      if (card === undefined) return <Text key={`card:${item.id}`}>{plain(item.label)}</Text>
+      if (card === undefined)
+        return (
+          <Box key={`card:${item.id}`} flexDirection="column">
+            {headed(item, <Text>{plain(item.label)}</Text>)}
+          </Box>
+        )
       const isUnfolded = unfolded.includes(`card:${item.id}`)
       const color = cardColor(card)
       return (
         <Box key={`card:${item.id}`} flexDirection="column" borderStyle="round" borderColor={color} paddingX={1}>
-          <Text>
-            <Text color={LABEL_COLOR}>{plain(card.place ?? "")}</Text>
-            {"  "}
-            <Text color={color}>{card.isResolved === true ? t.resolved : t.unresolved}</Text>
-            {card.isOutdated === true ? <Text dimColor>{`${t.listSeparator}${t.outdated}`}</Text> : ""}
-            {/* Under its review the author goes without saying. */}
-            {card.who === reviewer ? "" : <Text bold>{`  ${plain(card.who)}`}</Text>}
-          </Text>
+          {headed(
+            item,
+            <Text>
+              <Text color={LABEL_COLOR}>{plain(card.place ?? "")}</Text>
+              {"  "}
+              <Text color={color}>{card.isResolved === true ? t.resolved : t.unresolved}</Text>
+              {card.isOutdated === true ? <Text dimColor>{`${t.listSeparator}${t.outdated}`}</Text> : ""}
+              {/* Under its review the author goes without saying. */}
+              {card.who === reviewer ? "" : <Text bold>{`  ${plain(card.who)}`}</Text>}
+            </Text>,
+          )}
           {body(item, card, isUnfolded)}
         </Box>
       )
@@ -3011,21 +3041,24 @@ export const register: Register = (on, options) => {
       if (card?.kind === "thread") return threadCard(item)
       if (card === undefined)
         return (
-          <Box key={`card:${item.id}`} borderStyle="round" borderColor="subtle" paddingX={1}>
-            <Text>{plain(item.label)}</Text>
+          <Box key={`card:${item.id}`} flexDirection="column" borderStyle="round" borderColor="subtle" paddingX={1}>
+            {headed(item, <Text>{plain(item.label)}</Text>)}
           </Box>
         )
       const color = cardColor(card)
       const what = card.kind === "review" ? (t.reviewStates[card.state ?? ""] ?? t.reviewFallback) : card.kind === "description" ? t.cardDescription : t.cardComment
       return (
         <Box key={`card:${item.id}`} flexDirection="column" borderStyle="round" borderColor={color} paddingX={1}>
-          <Text>
-            <Text bold>{plain(card.who)}</Text>
-            {"  "}
-            <Text {...colorOf(card.kind === "review" && color !== "subtle" ? color : undefined)}>{what}</Text>
-            {"  "}
-            {writtenAt(card)}
-          </Text>
+          {headed(
+            item,
+            <Text>
+              <Text bold>{plain(card.who)}</Text>
+              {"  "}
+              <Text {...colorOf(card.kind === "review" && color !== "subtle" ? color : undefined)}>{what}</Text>
+              {"  "}
+              {writtenAt(card)}
+            </Text>,
+          )}
           {body(item, card, unfolded.includes(`card:${item.id}`))}
           {threads.map(thread => threadCard(thread, card.who))}
         </Box>
@@ -3065,12 +3098,16 @@ export const register: Register = (on, options) => {
         )}
         {said}
         <Box flexWrap="wrap">
+          {/* Drawn as the one to press once something is chosen. */}
+          {isItems && attach(items.chosen.length > 0)}
           {isItems && <Button key="to:pick" hotkey="c" label={t.prToPick} onPress={() => void toScreen("pick")()} />}
           {shownPull !== undefined && (isOpen || isWatched) && <Button key="to:actions" hotkey="o" label={t.prToActions} onPress={() => void toScreen("actions")()} />}
           {ref !== null && <Button key="reload" hotkey="r" label={t.prReload} onPress={() => void showPull($, ctx, ref, true)} />}
           {toList}
           {close}
         </Box>
+        {/* Said whether or not something is chosen, so what is pressed below does not move. */}
+        {isItems && items.items.length > 0 && <Text dimColor>{t.cardsHint}</Text>}
         {itemsWaiting}
         {isItems && (
           <Box flexDirection="column">
@@ -3082,8 +3119,8 @@ export const register: Register = (on, options) => {
             {ciItemShown !== undefined && (
               <Box key="section:ci" flexDirection="column">
                 {rule("rule:ci", t.prSection("ci"))}
-                <Box flexDirection="column" borderStyle="round" borderColor={cardColor(ciItemShown.card)} paddingX={1}>
-                  <Text color={cardColor(ciItemShown.card)}>{plain(ciItemShown.label)}</Text>
+                <Box key={`card:${ciItemShown.id}`} flexDirection="column" borderStyle="round" borderColor={cardColor(ciItemShown.card)} paddingX={1}>
+                  {headed(ciItemShown, <Text color={cardColor(ciItemShown.card)}>{plain(ciItemShown.label)}</Text>)}
                   {isCiUnfolded &&
                     shownContext(ciItemShown.context)
                       .slice(1)

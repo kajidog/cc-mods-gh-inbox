@@ -275,10 +275,12 @@ describe("CI told with a prompt", () => {
     await $.command.run(CHECK)
     await $.command.run({ ...CHECK, args: "pr pick" })
     const pane = await $.ui.mount(PANE)
-    await pane.press({ key: "to:pick" })
+    // Its card leads with the box that chooses it; all Claude reads of it shows it chosen.
     const key = `ci:${OID}:failed:run:11`
-    expect((await pane.find({ key }))?.props.label).toBe("[ ] ✗ CI 1/2 0123456: CI / test")
+    expect((await pane.find({ key }))?.props.label).toBe("[ ]")
     await pane.press({ key })
+    await pane.press({ key: "to:pick" })
+    expect((await pane.find({ key }))?.props.label).toBe("[x] ✗ CI 1/2 0123456: CI / test")
     await pane.press({ key: "stage" })
     await $.prompt.submit({ ...PROMPT, text: "直して" })
     expect(contexts[0]).toHaveLength(1)

@@ -5,7 +5,7 @@ English | [日本語](README.ja.md)
 A Claude Code mod.
 It shows GitHub events on the checked-out branch's pull request, on pull requests you choose to watch and on repositories you register inside Claude Code, and lets you hand the ones you pick to Claude. Above the prompt, it shows where the pull requests you opened, and those you are asked to review, stand.
 
-`/inbox pr` lists pull requests, and shows one to read, its reviews and comments a card each; what to hand to Claude, and what to do to it, each have a screen of their own ([Pull requests](#pull-requests-inbox-pr)).
+`/inbox pr` lists pull requests, and shows one with its reviews and comments a card each: what you choose by a card's `[ ]` goes to Claude, and what to do to it has a screen of its own ([Pull requests](#pull-requests-inbox-pr)).
 
 It writes to GitHub only to merge, close or draft a pull request, or to approve one or withdraw your approval, and only once you confirm it in a pane ([Merging, closing and drafts](#merging-closing-and-drafts), [Approving](#approving)). Posting comments, labelling and the like are out of its scope.
 
@@ -98,30 +98,34 @@ Each row tells its repository's short name and number, where it stands as the ba
 
 ### One pull request
 
-`/inbox pr 12` (or a row pressed) shows the pull request on a screen to read: nothing on it changes the pull request or what goes with your next prompt, so a key pressed by mistake does no harm. It shows, a card each:
+`/inbox pr 12` (or a row pressed) shows the pull request. Nothing on that screen changes the pull request, and what goes with your next prompt changes only once you press **Attach** (`a`) ([Handing it to Claude](#handing-it-to-claude)). It shows, a card each:
 
 - at the top, its number (a link to it on GitHub) and title, its repository, who opened it, whether it is a draft, merged, closed or watched, and where it stands with the reviewers named, each part in its mark's color (`✗` red, `◐` yellow, `○` blue, `●` and `✓` green); the card's border is colored by the most pressing part (purple once merged, grey closed or a draft),
 - under a rule each, the CI of its head commit (**Details** unfolds what failed and how to read its log), its description, and its reviews and comments, newest first,
 - each review with who gave it, what it says (approved in green, changes requested in red) and how long ago (a link to it), what was written drawn as Markdown, and its threads of line comments in it, each with its file and line, open (yellow) or resolved (grey). A long body shows its first lines, a thread its first comment: **▸ N more lines / replies** unfolds the rest.
 
-Two buttons go to the screens that do something, and **Back** (`b`) comes back:
+Two buttons go to other screens, and **Back** (`b`) comes back:
 
-- **Hand to Claude…** (`c`): the description, CI, reviews and comments to choose from, as below.
+- **What Claude reads…** (`c`): the description, CI, reviews and comments as a list, each item's `▸` unfolding all Claude reads of it. They can be chosen there too (the first nine also by their digit): what the cards chose is chosen there, and the other way round.
 - **Actions…** (`o`): **Merge** (`m`), **Convert to draft** / **Mark ready for review** (`d`), **Approve** / **Withdraw approval** (`v`, not on your own) and **Close PR** (`x`), under "Sent to GitHub": each opens the pane that confirms it ([Merging, closing and drafts](#merging-closing-and-drafts), [Approving](#approving)), and what cannot be done is said on this screen instead. Under "Notices", **Watch** / **Stop watching** (`w`), which switches at once. Once what was confirmed is done, the pane goes back to where the pull request stands, read again.
 
 `r` reads it again, `l` goes back to the list, `q` closes the pane.
 
-On **Hand to Claude…**, press an item's `▸` to unfold all Claude reads of it. Choose some (the first nine also by their digit) and press **Attach** (`a`): they go to Claude with the next prompt you send. Write your request in the prompt as usual.
+### Handing it to Claude
 
-- The items are fetched from GitHub as the pull request shows. What was never notified, or came while the window was closed, can be chosen too.
-- Each review has its threads of line comments listed under it. Choosing a review chooses its threads too; a thread can also be chosen alone. A thread comes with its replies.
+Press the `[ ]` a card's first line starts with to choose it (it turns `[x]`), then press **Attach** (`a`): what you chose goes to Claude with the next prompt you send. Write your request in the prompt as usual.
+
+- A `[ ]` has no key of its own: click it, or Tab to it and press Enter. A key typed for the prompt chooses nothing.
+- **Attach (N)** counts what is chosen. Pressed with nothing chosen, it detaches what was attached from that pull request.
+- What can be chosen is fetched from GitHub as the pull request shows. What was never notified, or came while the window was closed, can be chosen too.
+- Choosing a review chooses the threads of line comments in its card too; a thread can also be chosen alone, its review then marked `[-]`. A thread comes with its replies.
 - Resolved threads are listed too (marked "resolved"), so Claude can also check how they were addressed.
 - While something is attached, the count shows above the prompt, with "Pick again" (which shows that pull request again) and "Detach".
 - What is attached goes with one prompt only, never with a slash command.
 - A line comment's diff is cut to the last 15 lines up to the line commented on. HTML comments, which GitHub does not show, are left out. Diffs and reviews name the commit they are about, and the preamble names the pull request's head commit now.
 - Up to the newest 100 threads and reviews and the newest 30 conversation comments are listed. When there are more, the pane says so.
-- The items start with the CI of the pull request's head commit (`✗ CI 1/3 abc1234: CI / test`). Chosen, it hands Claude the commit, each failed workflow, job and step with its link, the command that reads its failed steps' log (`gh run view --job 123 --log-failed -R owner/repo`), what the check reported (up to 10 annotations), and the names of the other checks.
-- After the CI comes the pull request's description, what its author wrote of it. One that shows nothing on GitHub (a template's HTML comments alone) is not listed.
+- The CI card (`✗ CI 1/3 abc1234: CI / test`), chosen, hands Claude the commit, each failed workflow, job and step with its link, the command that reads its failed steps' log (`gh run view --job 123 --log-failed -R owner/repo`), what the check reported (up to 10 annotations), and the names of the other checks.
+- The description card is what the pull request's author wrote of it. One that shows nothing on GitHub (a template's HTML comments alone) is not shown.
 - What Claude reads with the prompt is in the language set in `/config`.
 
 ### Watching a pull request
@@ -222,7 +226,7 @@ asked to review
 | `/inbox log [repository]` | Opens a pane of the notices of every window kept, newest first, 10 a page (`n` older, `p` newer, `q` close). Each shows on its first line the repository's short name in color, who did what in bold and color (a link to it on GitHub) and when; what was said goes under it, indented. A notice that says more than fits gets a `▸`: press it (or the digit of its place on the page, `1`–`9`, `0`) to unfold all of it, line comments with their file and line (kept up to 2,000 characters a notice). With notices of more than one repository, buttons above the list narrow it to one (`r` goes to the next); `/inbox log <repository>` opens it narrowed, by the short name, the name or `owner/repo`. The notices of a pull request together, with where it stands, are in `/inbox pr`. A comment, review or line comment edited or deleted on GitHub since it was told is marked `(…, edited 5m ago)` or `(…, deleted)`, and an edited one unfolds to what it says now (see below). Nothing is added to the transcript |
 | `/inbox log text` | Lists the newest 20 in the transcript instead, for Claude to read |
 | `/inbox pr` | The list of pull requests: this branch's, yours, those asked of you, watched, with notices, this repository's ([Pull requests](#pull-requests-inbox-pr)) |
-| `/inbox pr PR` | Show a pull request (`12`, `owner/repo#12` or its URL) to read: where it stands, its CI, description, reviews and threads and comments, a card each; from there, a screen to choose what to hand to Claude, and one to watch, merge, draft, approve or close it |
+| `/inbox pr PR` | Show a pull request (`12`, `owner/repo#12` or its URL): where it stands, its CI, description, reviews and threads and comments, a card each, what a card's `[ ]` chooses handed to Claude; from there, a screen to watch, merge, draft, approve or close it |
 | `/inbox pr show` | The same, for this branch's pull request (`pick` works too) |
 | `/inbox pr [PR] merge [merge\|squash\|rebase]` | Merge a pull request once you confirm it in a pane; auto-merge while a required review or check is missing ([Merging, closing and drafts](#merging-closing-and-drafts)) |
 | `/inbox pr [PR] close` | Close a pull request without merging, once you confirm it in a pane |
